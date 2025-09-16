@@ -1,0 +1,126 @@
+import random
+import math
+
+# -----------------------------
+# MISSÕES: posições (x, y), pontos e dificuldade
+missions = {
+    "A": (30, 10),
+    "B": (60, 40),
+    "C": (20, 70),
+    "D": (80, 10)
+}
+
+points = {
+    "A": 10,
+    "B": 5,
+    "C": 20,
+    "D": 15
+}
+
+# Complexidade/dificuldade de execução de cada missão (1=fácil, 5=muito difícil)
+difficulty = {
+    "A": 3,
+    "B": 1,
+    "C": 5,
+    "D": 2
+}
+
+mission_list = list(missions.keys())
+
+# -----------------------------
+# FUNÇÃO PARA CALCULAR DISTÂNCIA ENTRE MISSÕES
+def distance(m1, m2):
+    p1, p2 = missions[m1], missions[m2]
+    return round(math.sqrt((p1[0]-p2[0])**2 + (p1[1]-p2[1])**2), 1)
+
+# -----------------------------
+# FUNÇÃO PARA CALCULAR "COMPLEXIDADE ORDENADA"
+# Quanto mais cedo uma missão difícil aparece na rota, mais impacta
+def route_complexity_ordered(route):
+    complexity = 0
+    for idx, m in enumerate(route):
+        # Peso maior para missões difíceis no início
+        complexity += difficulty[m] * (len(route) - idx)
+    return complexity
+
+# -----------------------------
+# PARÂMETROS ACO
+num_ants = 8
+num_iterations = 25
+alpha = 1.0
+beta = 3
+evaporation = 0.25
+pheromone_init = 1.0
+
+# -----------------------------
+# INICIALIZAÇÃO DO FEROMÔNIO
+pheromone = {
+    (i,j): pheromone_init
+    for i in mission_list for j in mission_list if i != j
+}
+
+# -----------------------------
+# FUNÇÃO PARA ESCOLHER PRÓXIMA MISSÃO
+def choose_next(current, unvisited):
+    probs = []
+    for m in unvisited:
+        tau = pheromone[(current,m)]**alpha
+        eta = (1.0 / distance(current,m))**beta
+        probs.append(tau * eta)
+    total = sum(probs)
+    probs = [p/total for p in probs]
+    return random.choices(unvisited, weights=probs, k=1)[0]
+
+# -----------------------------
+# FUNÇÃO PARA CALCULAR COMPRIMENTO DA ROTA
+def route_length(route):
+    return sum(distance(route[i], route[i+1]) for i in range(len(route)-1))
+
+# -----------------------------
+# VARIÁVEIS PARA GUARDAR A MELHOR ROTA
+best_route = None
+best_length = float('inf')
+best_complexity = float('inf')
+
+# -----------------------------
+# LOOP PRINCIPAL DO ACO
+for iteration in range(num_iterations):
+    all_routes = []
+    for ant in range(num_ants):
+        unvisited = mission_list[:]
+        current = random.choice(unvisited)
+        route = [current]
+        unvisited.remove(current)
+        
+        # Construção da rota
+        while unvisited:
+            next_m = choose_next(current, unvisited)
+            route.append(next_m)
+            unvisited.remove(next_m)
+            current = next_m
+        
+        length = route_length(route)
+        complexity = route_complexity_ordered(route)
+        all_routes.append((route, length, complexity))
+        
+        # Atualiza a melhor rota considerando distância + complexidade ordenada
+        if length < best_length or (length == best_length and complexity < best_complexity):
+            best_length = length
+            best_complexity = complexity
+            best_route = route
+    
+    # EVAPORAÇÃO DO FEROMÔNIO
+    for key in pheromone:
+        pheromone[key] *= (1 - evaporation)
+    
+    # ATUALIZAÇÃO DO FEROMÔNIO com ponderação de pontos e dificuldade
+    for route, length, complexity in all_routes:
+        for i in range(len(route)-1):
+            # Feromônio aumenta mais para rotas que combinam pontos + dificuldade
+            pheromone[(route[i], route[i+1])] += (points[route[i+1]] + difficulty[route[i+1]]) / length
+
+# -----------------------------
+# RESULTADO FINAL
+print("🔹 Melhor rota encontrada pelo ACO:", best_route)
+print("📏 Distância total aproximada:", round(best_length, 2))
+print("⚡ Complexidade da rota (dificuldade em ordem de execução):", round(best_complexity, 2))

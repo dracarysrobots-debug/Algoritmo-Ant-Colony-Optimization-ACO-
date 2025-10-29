@@ -12,7 +12,7 @@ missions = {
 }
 
 # -----------------------------
-# PONTOS (da tabela)
+# PONTOS
 points = {
     "M01": 30, "M02": 30, "M03": 40, "M04": 40, "M05": 30,
     "M06": 30, "M07": 30, "M08": 30, "M09": 30, "M10": 30,
@@ -20,7 +20,7 @@ points = {
 }
 
 # -----------------------------
-# DIFICULDADE/COMPLEXIDADE (da tabela, coluna COMPLEXIDADE)
+# DIFICULDADE
 difficulty = {
     "M01": 1, "M02": 2, "M03": 2, "M04": 5, "M05": 1,
     "M06": 2, "M07": 3, "M08": 2, "M09": 2, "M10": 3,
@@ -28,14 +28,15 @@ difficulty = {
 }
 
 # -----------------------------
-# AGRUPABILIDADE (da tabela, coluna AGRUPÁVEIS)
+# AGRUPABILIDADE
 groupability_values = {
     "M01": 2, "M02": 2, "M03": 1, "M04": 2, "M05": 4,
     "M06": 0, "M07": 2, "M08": 3, "M09": 3, "M10": 4,
     "M11": 1, "M12": 2, "M13": 2, "M14": 1, "M15": 0
 }
 
-# Para simplificar, vou usar agrupabilidade entre pares como média dos valores de cada missão
+# -----------------------------
+# AGRUPABILIDADE ENTRE PARES
 groupability = {}
 missions_list = list(missions.keys())
 for i in missions_list:
@@ -44,30 +45,8 @@ for i in missions_list:
             groupability[(i,j)] = (groupability_values[i] + groupability_values[j]) / 2
 
 # -----------------------------
-# STARTS/AGRUPAMENTOS
-starts = {
-    1: ["M01", "M02", "M03", "M04", "M05"],
-    2: ["M06", "M07"],
-    3: ["M08", "M09", "M10"],
-    4: ["M11"],
-    5: ["M12", "M13", "M14", "M15"]
-}
-
-# -----------------------------
-# PARÂMETROS ACO (podem ser ajustados)
-num_ants = 8
-num_iterations = 25
-alpha = 1.0
-beta = 3
-gamma = 2.0
-evaporation = 0.25
-pheromone_init = 1.0
-
-# -----------------------------
 # FUNÇÕES AUXILIARES
 def distance(m1, m2):
-    # Use DISTÂNCIA VERMELHA e DISTÂNCIA AZUL se quiser ponderar
-    # Aqui simplifico usando distância Euclidiana
     p1, p2 = missions[m1], missions[m2]
     return round(math.sqrt((p1[0]-p2[0])**2 + (p1[1]-p2[1])**2), 1)
 
@@ -81,12 +60,53 @@ def route_complexity_ordered(route):
     return complexity
 
 # -----------------------------
+# AGRUPAMENTO AUTOMÁTICO POR DISTÂNCIA (mín 2, máx 3 missões)
+def generate_starts(missions, max_distance=25, min_group_size=2, max_group_size=3):
+    ungrouped = set(missions.keys())
+    starts_auto = {}
+    start_id = 1
+
+    while ungrouped:
+        current = ungrouped.pop()
+        group = [current]
+
+        # Tentar adicionar missões próximas até atingir o máximo
+        to_check = set(ungrouped)
+        for m in to_check:
+            if len(group) >= max_group_size:
+                break
+            if any(distance(m, g) <= max_distance for g in group):
+                group.append(m)
+                ungrouped.remove(m)
+
+        # Garantir mínimo de 2 missões
+        if len(group) < min_group_size and ungrouped:
+            closest = min(ungrouped, key=lambda m: min(distance(m, g) for g in group))
+            group.append(closest)
+            ungrouped.remove(closest)
+
+        starts_auto[start_id] = group
+        start_id += 1
+
+    return starts_auto
+
+# -----------------------------
+# PARÂMETROS ACO
+num_ants = 8
+num_iterations = 25
+alpha = 1.0
+beta = 3
+gamma = 2.0
+evaporation = 0.25
+pheromone_init = 1.0
+
+# -----------------------------
 # FUNÇÃO ACO PARA UM START
 def aco_for_group(mission_group):
     if len(mission_group) == 1:
         m = mission_group[0]
         return [m], 0, difficulty[m]
-    
+
     pheromone = {(i, j): pheromone_init for i in mission_group for j in mission_group if i != j}
     best_route = None
     best_length = float('inf')
@@ -126,15 +146,21 @@ def aco_for_group(mission_group):
                 best_complexity = complexity
                 best_route = route
 
+        # Evaporação
         for key in pheromone:
             pheromone[key] *= (1 - evaporation)
 
+        # Atualização de feromônio
         for route, length, complexity in all_routes:
             for i in range(len(route)-1):
                 g = groupability.get((route[i], route[i+1]), 0.5)
                 pheromone[(route[i], route[i+1])] += (points[route[i+1]] + difficulty[route[i+1]]) * g / length
 
     return best_route, best_length, best_complexity
+
+# -----------------------------
+# GERAR STARTS AUTOMÁTICOS (mín 2, máx 3 missões)
+starts = generate_starts(missions, max_distance=25, min_group_size=2, max_group_size=3)
 
 # -----------------------------
 # EXECUTAR ACO PARA TODOS OS STARTS

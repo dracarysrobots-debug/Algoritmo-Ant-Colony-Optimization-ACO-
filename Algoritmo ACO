@@ -2,125 +2,155 @@ import random
 import math
 
 # -----------------------------
-# MISSÕES: posições (x, y), pontos e dificuldade
+# MISSÕES (M01 a M15)
 missions = {
-    "A": (30, 10),
-    "B": (60, 40),
-    "C": (20, 70),
-    "D": (80, 10)
+    "M01": (10, 10), "M02": (20, 35), "M03": (30, 25),
+    "M04": (50, 10), "M05": (60, 20), "M06": (75, 15),
+    "M07": (80, 40), "M08": (70, 60), "M09": (55, 75),
+    "M10": (35, 70), "M11": (20, 80), "M12": (10, 60),
+    "M13": (25, 50), "M14": (45, 45), "M15": (65, 30)
 }
 
+# -----------------------------
+# PONTOS (da tabela)
 points = {
-    "A": 10,
-    "B": 5,
-    "C": 20,
-    "D": 15
+    "M01": 30, "M02": 30, "M03": 40, "M04": 40, "M05": 30,
+    "M06": 30, "M07": 30, "M08": 30, "M09": 30, "M10": 30,
+    "M11": 30, "M12": 30, "M13": 30, "M14": 35, "M15": 30
 }
 
-# Complexidade/dificuldade de execução de cada missão (1=fácil, 5=muito difícil)
+# -----------------------------
+# DIFICULDADE/COMPLEXIDADE (da tabela, coluna COMPLEXIDADE)
 difficulty = {
-    "A": 3,
-    "B": 1,
-    "C": 5,
-    "D": 2
+    "M01": 1, "M02": 2, "M03": 2, "M04": 5, "M05": 1,
+    "M06": 2, "M07": 3, "M08": 2, "M09": 2, "M10": 3,
+    "M11": 5, "M12": 3, "M13": 3, "M14": 5, "M15": 4
 }
 
-mission_list = list(missions.keys())
+# -----------------------------
+# AGRUPABILIDADE (da tabela, coluna AGRUPÁVEIS)
+groupability_values = {
+    "M01": 2, "M02": 2, "M03": 1, "M04": 2, "M05": 4,
+    "M06": 0, "M07": 2, "M08": 3, "M09": 3, "M10": 4,
+    "M11": 1, "M12": 2, "M13": 2, "M14": 1, "M15": 0
+}
+
+# Para simplificar, vou usar agrupabilidade entre pares como média dos valores de cada missão
+groupability = {}
+missions_list = list(missions.keys())
+for i in missions_list:
+    for j in missions_list:
+        if i != j:
+            groupability[(i,j)] = (groupability_values[i] + groupability_values[j]) / 2
 
 # -----------------------------
-# FUNÇÃO PARA CALCULAR DISTÂNCIA ENTRE MISSÕES
-def distance(m1, m2):
-    p1, p2 = missions[m1], missions[m2]
-    return round(math.sqrt((p1[0]-p2[0])**2 + (p1[1]-p2[1])**2), 1)
+# STARTS/AGRUPAMENTOS
+starts = {
+    1: ["M01", "M02", "M03", "M04", "M05"],
+    2: ["M06", "M07"],
+    3: ["M08", "M09", "M10"],
+    4: ["M11"],
+    5: ["M12", "M13", "M14", "M15"]
+}
 
 # -----------------------------
-# FUNÇÃO PARA CALCULAR "COMPLEXIDADE ORDENADA"
-# Quanto mais cedo uma missão difícil aparece na rota, mais impacta
-def route_complexity_ordered(route):
-    complexity = 0
-    for idx, m in enumerate(route):
-        # Peso maior para missões difíceis no início
-        complexity += difficulty[m] * (len(route) - idx)
-    return complexity
-
-# -----------------------------
-# PARÂMETROS ACO
+# PARÂMETROS ACO (podem ser ajustados)
 num_ants = 8
 num_iterations = 25
 alpha = 1.0
 beta = 3
+gamma = 2.0
 evaporation = 0.25
 pheromone_init = 1.0
 
 # -----------------------------
-# INICIALIZAÇÃO DO FEROMÔNIO
-pheromone = {
-    (i,j): pheromone_init
-    for i in mission_list for j in mission_list if i != j
-}
+# FUNÇÕES AUXILIARES
+def distance(m1, m2):
+    # Use DISTÂNCIA VERMELHA e DISTÂNCIA AZUL se quiser ponderar
+    # Aqui simplifico usando distância Euclidiana
+    p1, p2 = missions[m1], missions[m2]
+    return round(math.sqrt((p1[0]-p2[0])**2 + (p1[1]-p2[1])**2), 1)
 
-# -----------------------------
-# FUNÇÃO PARA ESCOLHER PRÓXIMA MISSÃO
-def choose_next(current, unvisited):
-    probs = []
-    for m in unvisited:
-        tau = pheromone[(current,m)]**alpha
-        eta = (1.0 / distance(current,m))**beta
-        probs.append(tau * eta)
-    total = sum(probs)
-    probs = [p/total for p in probs]
-    return random.choices(unvisited, weights=probs, k=1)[0]
-
-# -----------------------------
-# FUNÇÃO PARA CALCULAR COMPRIMENTO DA ROTA
 def route_length(route):
     return sum(distance(route[i], route[i+1]) for i in range(len(route)-1))
 
-# -----------------------------
-# VARIÁVEIS PARA GUARDAR A MELHOR ROTA
-best_route = None
-best_length = float('inf')
-best_complexity = float('inf')
+def route_complexity_ordered(route):
+    complexity = 0
+    for idx, m in enumerate(route):
+        complexity += difficulty[m] * (len(route) - idx)
+    return complexity
 
 # -----------------------------
-# LOOP PRINCIPAL DO ACO
-for iteration in range(num_iterations):
-    all_routes = []
-    for ant in range(num_ants):
-        unvisited = mission_list[:]
-        current = random.choice(unvisited)
-        route = [current]
-        unvisited.remove(current)
-        
-        # Construção da rota
-        while unvisited:
-            next_m = choose_next(current, unvisited)
-            route.append(next_m)
-            unvisited.remove(next_m)
-            current = next_m
-        
-        length = route_length(route)
-        complexity = route_complexity_ordered(route)
-        all_routes.append((route, length, complexity))
-        
-        # Atualiza a melhor rota considerando distância + complexidade ordenada
-        if length < best_length or (length == best_length and complexity < best_complexity):
-            best_length = length
-            best_complexity = complexity
-            best_route = route
+# FUNÇÃO ACO PARA UM START
+def aco_for_group(mission_group):
+    if len(mission_group) == 1:
+        m = mission_group[0]
+        return [m], 0, difficulty[m]
     
-    # EVAPORAÇÃO DO FEROMÔNIO
-    for key in pheromone:
-        pheromone[key] *= (1 - evaporation)
-    
-    # ATUALIZAÇÃO DO FEROMÔNIO com ponderação de pontos e dificuldade
-    for route, length, complexity in all_routes:
-        for i in range(len(route)-1):
-            # Feromônio aumenta mais para rotas que combinam pontos + dificuldade
-            pheromone[(route[i], route[i+1])] += (points[route[i+1]] + difficulty[route[i+1]]) / length
+    pheromone = {(i, j): pheromone_init for i in mission_group for j in mission_group if i != j}
+    best_route = None
+    best_length = float('inf')
+    best_complexity = float('inf')
+
+    def choose_next(current, unvisited):
+        probs = []
+        for m in unvisited:
+            tau = pheromone[(current, m)]**alpha
+            eta = (1.0 / distance(current, m))**beta
+            gamma_factor = (groupability.get((current, m), 0.5) + 0.1)**gamma
+            probs.append(tau * eta * gamma_factor)
+        total = sum(probs)
+        probs = [p/total for p in probs]
+        return random.choices(unvisited, weights=probs, k=1)[0]
+
+    for iteration in range(num_iterations):
+        all_routes = []
+        for ant in range(num_ants):
+            unvisited = mission_group[:]
+            current = random.choice(unvisited)
+            route = [current]
+            unvisited.remove(current)
+
+            while unvisited:
+                next_m = choose_next(current, unvisited)
+                route.append(next_m)
+                unvisited.remove(next_m)
+                current = next_m
+
+            length = route_length(route)
+            complexity = route_complexity_ordered(route)
+            all_routes.append((route, length, complexity))
+
+            if length < best_length or (length == best_length and complexity < best_complexity):
+                best_length = length
+                best_complexity = complexity
+                best_route = route
+
+        for key in pheromone:
+            pheromone[key] *= (1 - evaporation)
+
+        for route, length, complexity in all_routes:
+            for i in range(len(route)-1):
+                g = groupability.get((route[i], route[i+1]), 0.5)
+                pheromone[(route[i], route[i+1])] += (points[route[i+1]] + difficulty[route[i+1]]) * g / length
+
+    return best_route, best_length, best_complexity
 
 # -----------------------------
-# RESULTADO FINAL
-print("🔹 Melhor rota encontrada pelo ACO:", best_route)
-print("📏 Distância total aproximada:", round(best_length, 2))
-print("⚡ Complexidade da rota (dificuldade em ordem de execução):", round(best_complexity, 2))
+# EXECUTAR ACO PARA TODOS OS STARTS
+results = {}
+for s, group in starts.items():
+    route, length, complexity = aco_for_group(group)
+    results[s] = (route, length, complexity)
+
+# -----------------------------
+# RESULTADOS FINAIS
+print("🔹 Melhor rota encontrada pelo ACO:")
+for s, data in results.items():
+    route, length, complexity = data
+    print(f"Start {s}: {route}  // Distancia: {round(length,2)} // Complexidade: {round(complexity,2)}")
+
+total_length = sum(r[1] for r in results.values())
+total_complexity = sum(r[2] for r in results.values())
+print(f"\n📏 Distância total aproximada: {round(total_length, 2)}")
+print(f"⚡ Complexidade total combinada: {round(total_complexity, 2)}")
